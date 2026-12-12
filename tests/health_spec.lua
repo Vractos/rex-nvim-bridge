@@ -5,6 +5,15 @@ local health = require("rex-bridge.health")
 local log = require("rex-bridge.log")
 local rex = require("rex-bridge.rex")
 
+-- Gotcha (Neovim 0.10): plenary's harness runs `set rtp+=.` and the specs run from the
+-- repo root, so 'runtimepath' also finds ./lua/rex-bridge/health.lua. 0.10's
+-- :checkhealth normalizes that path to the relative "lua/rex-bridge/health.lua", names
+-- it "lua.rex-bridge" and runs require("lua.rex-bridge.health").check() as a second
+-- check (0.11 makes the path absolute first). Installed plugins sit on 'runtimepath'
+-- by absolute path, and minimal_init.lua already adds the repo that way, so "." only
+-- doubles the check here.
+vim.opt.runtimepath:remove(".")
+
 local BLOCK = "block:01a20a62-5a24-7320-a7ce-a65f4c07aca6"
 local BIN = "/fake/bin/rex"
 
@@ -51,7 +60,16 @@ end
 ---@return string
 local function run_health()
   vim.cmd("checkhealth rex-bridge")
-  local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  -- Gotcha: since Neovim 0.13 :checkhealth runs the checks in a vim.async task and
+  -- writes the report on a later event-loop tick, so the buffer is still empty when
+  -- the command returns. Every version sets filetype=checkhealth once the report is
+  -- written (0.10-0.12 before the command returns), so wait for that.
+  local buf = vim.api.nvim_get_current_buf()
+  local done = vim.wait(10000, function()
+    return vim.bo[buf].filetype == "checkhealth"
+  end, 10)
+  assert.is_true(done, ":checkhealth did not finish writing its report")
+  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
   vim.cmd("bwipeout!")
   return text
 end

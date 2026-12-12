@@ -67,6 +67,24 @@ function M.get_level()
   return current_level
 end
 
+---Gotcha: vim.json.encode on Neovim 0.10 escapes every "/" as "\/" (0.11 stopped),
+---so paths in the log read "\/Users\/..." and a grep for a path misses them. Both are
+---valid JSON; this turns "\/" back into "/". The escape pairs are matched left to
+---right, so an escaped backslash ("\\") just before a "/" stays intact. On 0.11+
+---there is no "\/" and the text is unchanged.
+---@param json string
+---@return string
+local function unescape_slashes(json)
+  return (
+    json:gsub("\\(.)", function(escaped)
+      if escaped == "/" then
+        return "/"
+      end
+      return "\\" .. escaped
+    end)
+  )
+end
+
 ---@param fields RexBridgeLogFields|nil
 ---@return string
 local function encode_fields(fields)
@@ -75,7 +93,7 @@ local function encode_fields(fields)
   end
   local ok, encoded = pcall(vim.json.encode, fields)
   if ok then
-    return " " .. encoded
+    return " " .. unescape_slashes(encoded)
   end
   -- Fields that JSON cannot hold (functions, userdata) are still written, not dropped.
   return " " .. vim.inspect(fields, { newline = " ", indent = "" })

@@ -382,7 +382,13 @@ describe("form capture, disk state and flush (real buffers)", function()
     assert.are.equal("same", form.disk_state(vim.api.nvim_get_current_buf()))
   end)
 
-  it(
+  -- Gotcha (Neovim 0.10): this spec answers the "changed since reading it" prompt of
+  -- :write with typeahead. Headless 0.10 does not read typeahead for that prompt and
+  -- blocks, and plenary then drops the whole file without reporting it. Users always
+  -- have a UI there, so only this headless spec is skipped on 0.10.
+  local it_answers_write_prompt = vim.fn.has("nvim-0.11") == 1 and it or pending
+
+  it_answers_write_prompt(
     "write conflict: modified buffer, the file changed on disk, the write declined (n): (unsaved, file changed on disk) + notice",
     function()
       local buf = open("k.lua", { "one", "two", "three" })

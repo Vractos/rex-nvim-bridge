@@ -20,6 +20,16 @@ describe("log", function()
     assert.matches('^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%dZ WARN lock busy {"name":"abc"}\n$', content)
   end)
 
+  it("writes paths with plain slashes on every Neovim (0.10's encoder writes \\/)", function()
+    log.warn("cleanup failed", { err = "remove /x/a.json", raw = "a\\/b" })
+    local line = h.read(path)
+    assert.is_not_nil(line:find('"err":"remove /x/a.json"', 1, true), line)
+    -- An escaped backslash before a slash stays escaped: the JSON still decodes to "a\/b".
+    assert.is_not_nil(line:find('"raw":"a\\\\/b"', 1, true), line)
+    local fields = vim.json.decode(line:match("({.*})\n$"))
+    assert.are.equal("a\\/b", fields.raw)
+  end)
+
   it("drops lines below the configured level", function()
     log.debug("hidden")
     log.info("shown")
