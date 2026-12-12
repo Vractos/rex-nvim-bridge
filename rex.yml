@@ -1,0 +1,7 @@
+---
+# selene standard library for the Rex server API (rex/). The `rex` global is the
+# Rex server's Lua API; its shape is checked by the tests, not by selene.
+name: rex
+globals:
+  rex:
+    any: true

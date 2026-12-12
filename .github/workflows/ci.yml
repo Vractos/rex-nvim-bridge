@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, nvim ${{ matrix.nvim }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Rex itself is macOS only, but the unit tests need no Rex (scripts/test.sh
+        # unsets every REX_* variable), so they also run on Linux.
+        os: [ubuntu-latest, macos-latest]
+        nvim: [v0.10.4, stable]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: ${{ matrix.nvim }}
+
+      - name: Clone plenary.nvim
+        run: git clone --depth 1 https://github.com/nvim-lua/plenary.nvim .deps/plenary.nvim
+
+      - name: Run the unit tests
+        run: bash scripts/test.sh
+        env:
+          PLENARY_DIR: ${{ github.workspace }}/.deps/plenary.nvim
+
+  lint:
+    runs-on: ubuntu-latest
+    env:
+      SELENE_VERSION: 0.33.0
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: stylua --check
+        uses: JohnnyMorganz/stylua-action@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          version: 2.6.0
+          args: --check lua rex plugin tests
+
+      - name: Install selene
+        run: |
+          mkdir -p "$RUNNER_TEMP/selene"
+          curl -fsSL -o "$RUNNER_TEMP/selene.zip" \
+            "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-${SELENE_VERSION}-linux.zip"
+          unzip -q "$RUNNER_TEMP/selene.zip" -d "$RUNNER_TEMP/selene"
+          chmod +x "$RUNNER_TEMP/selene/selene"
+          echo "$RUNNER_TEMP/selene" >> "$GITHUB_PATH"
+
+      - name: selene
+        run: selene lua rex plugin tests

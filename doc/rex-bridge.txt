@@ -1,0 +1,421 @@
+*rex-bridge.txt*  Send code from Neovim to Claude Code in Rex     *rex-bridge*
+
+Version 0.1.0
+License: MIT (see |rex-bridge-license|)
+
+==============================================================================
+CONTENTS                                               *rex-bridge-contents*
+
+  1. Introduction ............................... |rex-bridge-intro|
+  2. Requirements ............................... |rex-bridge-requirements|
+  3. Installation ............................... |rex-bridge-install|
+  4. Configuration .............................. |rex-bridge-config|
+  5. Commands ................................... |rex-bridge-commands|
+  6. Mappings ................................... |rex-bridge-mappings|
+  7. Sending to Claude .......................... |rex-bridge-send|
+  8. Statusline ................................. |rex-bridge-statusline|
+  9. Panels ..................................... |rex-bridge-panels|
+ 10. Lua API .................................... |rex-bridge-api|
+ 11. Events ..................................... |rex-bridge-events|
+ 12. Health ..................................... |rex-bridge-health|
+ 13. Files ...................................... |rex-bridge-files|
+ 14. License .................................... |rex-bridge-license|
+
+==============================================================================
+1. INTRODUCTION                                           *rex-bridge-intro*
+
+rex-nvim-bridge connects Neovim to the Rex terminal by Superlogical. With
+Neovim and Claude Code running in panes of the same Rex session, it can:
+
+- send the selection, or a reference to the current file, into Claude's
+  prompt as a draft. Enter is never pressed: you read the draft in Claude
+  and submit it yourself;
+- check before each paste that Claude is ready, and hold the text when it
+  is not (nothing is typed then);
+- list the Claudes in the session (agent picker), keep a target Claude per
+  Neovim pane, and jump to it;
+- show the target Claude's state in the statusline (lualine);
+- show Lazygit, a shell drawer and Claude as Rex panels.
+
+The project has three parts:
+
+  Neovim plugin    `lua/rex-bridge/`, `plugin/rex-bridge.lua`
+  Rex module       `rex/rex_bridge.lua`, `rex/rex_bridge/`, loaded into the
+                   Rex server by `rex/snippet.lua`
+  Lazygit overlay  `lazygit/bridge.yml`, used by the Lazygit panel only
+
+The plugin talks to Rex only through the `rex` command-line tool. Outside a
+Rex pane it loads, but sets no key, starts no process and writes no log
+line.
+
+==============================================================================
+2. REQUIREMENTS                                    *rex-bridge-requirements*
+
+- Neovim 0.10 or newer. `setup()` refuses older versions with one error.
+- macOS and Rex (https://www.superlogical.com/rex), with the `rex` command
+  on `PATH`. Tested against Rex API revision 31.
+- Neovim running inside a Rex pane (`$REX_BLOCK` is set there).
+- Claude Code (`claude`) in another pane of the same Rex session.
+- Optional: Lazygit (Lazygit panel), lualine.nvim (statusline badge),
+  which-key.nvim (names the key group "agent"), snacks.nvim (Lazygit outside
+  Rex).
+
+==============================================================================
+3. INSTALLATION                                         *rex-bridge-install*
+
+Installation has two required steps: the Neovim plugin and the Rex snippet.
+The README has the full instructions; this is a summary.
+
+Neovim plugin, with lazy.nvim: >lua
+
+    {
+      "Vractos/rex-nvim-bridge",
+      lazy = false,
+      opts = {},
+    }
+<
+lazy.nvim calls `require("rex-bridge").setup(opts)` for you. Do not set
+`name` in the spec: the Rex snippet looks for the plugin in
+`~/.local/share/nvim/lazy/rex-nvim-bridge`. With another plugin manager, put
+the repository on 'runtimepath' and call |rex-bridge.setup()| yourself.
+
+Then restart Neovim inside a Rex pane and run `:RexBridge status`.
+
+                                                    *rex-bridge-rex-snippet*
+Rex snippet: the Rex module adds the Rex actions the plugin calls
+(`bridge_status`, `bridge_panel`, `bridge_focus`). Append `rex/snippet.lua`
+to `~/.config/rex/init.lua`, then reload the Rex config: >sh
+
+    cat rex/snippet.lua >> ~/.config/rex/init.lua
+    rex config reload
+    rex do -s "$REX_BLOCK" -b "$REX_BLOCK" bridge_status
+<
+Back up `init.lua` first, and check a draft with `rex config check` (see the
+README). The snippet finds the plugin in `$REX_NVIM_BRIDGE_DIR` when that is
+set in the Rex server's environment, else in lazy.nvim's folder; for another
+place, edit the line marked `EDIT ME`. If the module cannot load, the rest of
+`init.lua` still works and `bridge_status` shows the error.
+
+To bind the optional Cmd keys in Rex (`Cmd+L` Lazygit, `Shift+Cmd+L` Lazygit
+float/side, `Cmd+U` shell drawer, `Cmd+I` Claude panel), change the
+snippet's `require("rex_bridge").setup()` to
+`require("rex_bridge").setup({ keys = true })` and run `rex config reload`.
+
+==============================================================================
+4. CONFIGURATION                                         *rex-bridge-config*
+                                                          *rex-bridge-setup*
+
+Pass options to |rex-bridge.setup()| (or `opts` in the lazy.nvim spec). The
+defaults: >lua
+
+    require("rex-bridge").setup({
+      log_level = "info",
+      lock_stale_ms = 5000,
+      ref_style = "at_range",
+      keymaps = true,
+    })
+<
+An unknown option or a wrong value is an error: `setup()` reports it, sets
+up nothing, and `:RexBridge status` shows it.
+
+                                                *rex-bridge-config-log_level*
+log_level ~
+    Type: string, one of `"debug"`, `"info"`, `"warn"`, `"error"`.
+    Default `"info"`.
+    Minimum level written to the log file (|rex-bridge-files|).
+
+                                            *rex-bridge-config-lock_stale_ms*
+lock_stale_ms ~
+    Type: integer, 1 to 60000, default `5000`.
+    Each send takes a lock file, so two Neovims never type into the same
+    Claude at once. A lock older than this many milliseconds is treated as
+    left over and removed.
+
+                                                *rex-bridge-config-ref_style*
+ref_style ~
+    Type: string, one of `"at_range"`, `"at_file_plus_lines"`, `"plain"`.
+    Default `"at_range"`.
+    The reference form for whole lines of a saved file:
+      `at_range`             `@src/app.lua#41-45`
+      `at_file_plus_lines`   `@src/app.lua (lines 41-45)`
+      `plain`                `src/app.lua:41-45`
+
+                                                  *rex-bridge-config-keymaps*
+keymaps ~
+    Type: `boolean` or `{ prefix = string }`, default `true`.
+      `true`                  the default keys under `<leader>a`
+      `false`                 no default keys
+      `{ prefix = "<leader>c" }`  the same keys under another prefix
+    The |<Plug>| mappings are set in every case (|rex-bridge-mappings|).
+
+==============================================================================
+5. COMMANDS                                             *rex-bridge-commands*
+
+                                                                *:RexBridge*
+:RexBridge [{subcommand}]
+    Without an argument, the same as `:RexBridge status`. The command exists
+    from startup, so `status` works before `setup()` runs. The other
+    subcommands need Neovim inside a Rex pane.
+
+                                                         *:RexBridge-status*
+:RexBridge status
+    Show whether the Rex features are on (and why not), the event stream,
+    the target Claude, the Claudes in this session, the send queue and held
+    items, and the keys that were set or left alone. Reads caches only: it
+    makes no Rex call.
+
+                                                           *:RexBridge-pick*
+:RexBridge pick
+    Open the agent picker, like `<leader>as`.
+
+                                                           *:RexBridge-jump*
+:RexBridge jump
+    Jump to the target Claude, like `<leader>aj`.
+
+                                                          *:RexBridge-check*
+:RexBridge check
+    Dry run: show what a send would do now (`SEND`, `GA, then paste` or
+    `HOLD` and why). Types nothing.
+
+                                                          *:RexBridge-retry*
+:RexBridge retry
+    Send all held text again, as one message, with the full check. When an
+    item may already be in Claude's prompt ("Maybe sent"), the first retry
+    only asks you to check that pane; the next one sends.
+
+                                                           *:RexBridge-yank*
+:RexBridge yank
+    Copy the held text to the `+` and `"` registers.
+
+==============================================================================
+6. MAPPINGS                                             *rex-bridge-mappings*
+
+The keys are set only when Neovim runs inside a Rex pane. The default keys
+are under the prefix from |rex-bridge-config-keymaps| (`<leader>a`):
+
+  Key           Mode            Action
+  `<leader>aa`    Normal, Visual  send (Normal: a reference to the file)
+  `<leader>aA`    Normal, Visual  send, then jump to that Claude
+  `<leader>at`    Normal, Visual  send the exact text (Normal: current line)
+  `<leader>as`    Normal          agent picker
+  `<leader>aj`    Normal          jump to the target Claude
+
+A default key that is already mapped by someone else is left alone, logged,
+and listed by `:RexBridge status`. With which-key.nvim, the prefix is named
+"agent".
+
+Inside Rex the |<Plug>| mappings below are always set, also with
+`keymaps = false`, so you can bind your own keys: >lua
+
+    vim.keymap.set({ "n", "x" }, "<C-s>", "<Plug>(RexBridgeSend)")
+<
+                                                    *<Plug>(RexBridgeSend)*
+<Plug>(RexBridgeSend)
+    Normal and Visual mode. Send to the target Claude as a draft
+    (|rex-bridge-send|). Default key `<leader>aa`.
+
+                                                *<Plug>(RexBridgeSendJump)*
+<Plug>(RexBridgeSendJump)
+    Normal and Visual mode. Send, then jump to that Claude. Default key
+    `<leader>aA`.
+
+                                                *<Plug>(RexBridgeSendText)*
+<Plug>(RexBridgeSendText)
+    Normal and Visual mode. Send the exact text as a fenced code block; in
+    Normal mode the current line. Default key `<leader>at`.
+
+                                                    *<Plug>(RexBridgePick)*
+<Plug>(RexBridgePick)
+    Normal mode. The agent picker: a fresh scan, then a float that lists the
+    Claudes in this Rex session. In the float: `1`-`9` or `<CR>` choose the
+    target, `g` goes to that pane, `j`/`k` move, `q`/`<Esc>` close. Default
+    key `<leader>as`.
+
+                                                    *<Plug>(RexBridgeJump)*
+<Plug>(RexBridgeJump)
+    Normal mode. Focus the target Claude's pane, also in a hidden panel or
+    another tab. With no target: the only Claude in this tab, else the only
+    one in the session, else the picker. Default key `<leader>aj`. Needs the
+    Rex action `bridge_focus`; after an upgrade, run `rex config reload`.
+
+==============================================================================
+7. SENDING TO CLAUDE                                        *rex-bridge-send*
+
+The text goes into Claude's prompt as a draft: one bracketed paste. Enter
+and Esc are never sent, and the pasted text never ends with a line break (a
+reference ends with a space instead).
+
+The target is the Claude you chose in the picker. With none chosen, the
+plugin picks the only Claude in this tab, else the only one in the session,
+else opens the picker.
+
+What is sent (paths relative to Claude's working directory, else `~/…`,
+else absolute):
+
+- Whole lines (|linewise| Visual) of a saved file: a reference such as
+  `@src/app.lua#41-45` (form set by |rex-bridge-config-ref_style|). An
+  unsaved buffer is written first; if the write fails, the lines go as
+  exact text.
+- A short piece of one line (|characterwise| Visual, up to 120 characters,
+  no backtick): `src/app.lua:41 `text``.
+- Anything else (several lines charwise, |blockwise-visual|, scratch or
+  terminal buffers, `<leader>at`): a fenced code block with a
+  `src/app.lua:41-45` header.
+- Normal mode `<leader>aa`: a reference to the current file.
+
+Before each paste, fresh Rex reads check that Claude runs in that pane, is
+not waiting for your permission, shows its prompt box and has bracketed
+paste on. When Claude Code's vim mode is on and its prompt is in NORMAL mode,
+the plugin types `GA` once, checks that the draft did not change, then
+pastes. To know whether vim mode is on, it reads `~/.claude/settings.json`
+and `~/.claude.json` (read-only).
+
+When a send is not safe, nothing is typed and the text is held. One line
+says why, for example: >
+
+    Not sent: api is waiting for your permission · kept @src/app.lua#41-45
+<
+Use |:RexBridge-retry| or |:RexBridge-yank|. When the paste itself timed out
+or was killed, the line starts with `Maybe sent:`: check that pane first.
+Held text lives in this Neovim's memory only and is gone when Neovim quits.
+
+==============================================================================
+8. STATUSLINE                                         *rex-bridge-statusline*
+
+|rex-bridge.statusline()| returns a lualine component: >lua
+
+    table.insert(opts.sections.lualine_x, 1,
+      require("rex-bridge").statusline())
+<
+It shows the target Claude (or the one a send would pick):
+`claude: api idle`, `working`, `needs you`, `done` or `error`;
+`claude: N agents` when several Claudes could be the target; `claude: none`;
+and `claude: api ?` while the event stream is down and its 2-second poll
+fails. It is hidden outside Rex and makes no Rex call when it redraws: it
+reads caches that one `rex events` process per Neovim keeps up to date.
+
+==============================================================================
+9. PANELS                                                 *rex-bridge-panels*
+
+|rex-bridge.panel()| shows the Rex panel `"lazygit"`, `"claude"` or
+`"shell"`, in the git root of the current buffer. It runs the Rex action
+`bridge_panel name=<name> op=show`. Outside Rex only `"lazygit"` works,
+through `Snacks.lazygit()` from snacks.nvim. Example key: >lua
+
+    vim.keymap.set("n", "<leader>gg", function()
+      require("rex-bridge").panel("lazygit")
+    end, { desc = "Lazygit (Rex panel)" })
+<
+Hiding is done in the panel: `q` in Lazygit, or the Cmd keys in Rex. The
+Lazygit panel runs Lazygit with your config plus `lazygit/bridge.yml`;
+inside the panel the `customCommands` of `bridge.yml` replace your own. See
+the README for details.
+
+==============================================================================
+10. LUA API                                                  *rex-bridge-api*
+
+All functions are in `require("rex-bridge")`.
+
+                                                        *rex-bridge.setup()*
+setup({opts})
+    Validate {opts} (|rex-bridge-config|) and, inside Rex, set the keys and
+    start the event stream after startup. Makes no Rex call itself and
+    never fails outside Rex. Calling it again replaces the previous setup.
+    Returns `true` on success, or `false` and a list of error strings.
+
+                                                       *rex-bridge.status()*
+status()
+    Return a copy of the current state, a table with the fields:
+      `setup_done`     boolean: `setup()` has run
+      `config`         the resolved options, or nil
+      `config_errors`  list of option errors
+      `rex`            Rex detection: `enabled`, `block`, `bin`, `reason`,
+                     `severity` (`"ok"`, `"info"` or `"error"`), or nil
+      `keys`           `{ set = string[], skipped = string[] }`, or nil
+                     when `keymaps = false` or outside Rex
+
+                                                        *rex-bridge.panel()*
+panel({name})
+    Show the panel {name}: `"lazygit"`, `"claude"` or `"shell"`
+    (|rex-bridge-panels|).
+
+                                                   *rex-bridge.statusline()*
+statusline()
+    Return the lualine component (|rex-bridge-statusline|).
+
+                                                      *rex-bridge.VERSION*
+VERSION
+    The plugin version, a string such as `"0.1.0"`.
+
+==============================================================================
+11. EVENTS                                                *rex-bridge-events*
+
+                                                       *RexBridgeAgentState*
+User RexBridgeAgentState
+    Fired when the shown state of a Claude in this Rex session changes. The
+    autocmd's `data` (|nvim_create_autocmd()| callback argument `ev.data`)
+    is a table:
+      `block`  string: the Rex block id of the pane, e.g. `"block:…"`
+      `old`    the previous state
+      `new`    the new state
+    A state is one of `"idle"`, `"working"`, `"needs you"`, `"done"`,
+    `"error"`, `"unknown"`, `"exited"` (Claude quit) or `"none"` (no
+    Claude). An error in a handler is logged and does not stop the others.
+    Example: >lua
+
+    vim.api.nvim_create_autocmd("User", {
+      pattern = "RexBridgeAgentState",
+      callback = function(ev)
+        if ev.data.new == "needs you" then
+          vim.notify("Claude needs you in " .. ev.data.block)
+        end
+      end,
+    })
+<
+==============================================================================
+12. HEALTH                                                *rex-bridge-health*
+
+Run `:checkhealth rex-bridge`. It checks:
+
+- setup: whether `setup()` ran, the option errors, the Neovim version;
+- files: the state dir and the log file, and the last log write error;
+- Rex: the `rex` command, this pane's block, the Rex server's version and
+  API revision (a warning when it is not 31) and the resolved session;
+- Rex module: calls the `bridge_status` action and shows the module's
+  version, or why it is not loaded.
+
+It only makes read-only Rex calls. Start with `:RexBridge status`, then
+`:checkhealth rex-bridge`.
+
+==============================================================================
+13. FILES                                                  *rex-bridge-files*
+
+Log ~
+    `stdpath("log")/rex-bridge.log` (usually
+    `~/.local/state/nvim/rex-bridge.log`). Before a line is written, a log
+    over 1 MiB is renamed to `rex-bridge.log.1` (one old file is kept). The
+    level is set by |rex-bridge-config-log_level|.
+
+State dir ~
+    `~/.local/state/rex-nvim-bridge`, or `$REX_BRIDGE_STATE` when set (the
+    tests use that). The plugin and the Rex module share it. Directories
+    are created with mode 0700 and files with 0600 (owner-only).
+
+      `target-<block uuid>.json`  the target Claude of each Neovim pane;
+                                files older than 14 days are removed a few
+                                seconds after Neovim starts
+      `locks/<block uuid>`        send locks
+      `rex.log`                   the Rex module's log
+      `rex-state.json`            the saved Lazygit mode (float or side)
+
+    You can delete the directory when no send is running.
+
+==============================================================================
+14. LICENSE                                              *rex-bridge-license*
+
+MIT License. See the `LICENSE` file in the repository.
+
+rex-nvim-bridge is an independent community project. It is not affiliated
+with Superlogical (Rex) or Anthropic (Claude, Claude Code).
+
+ vim:tw=78:ts=8:et:ft=help:norl:

@@ -1,0 +1,1 @@
+{"records":[{"state":"blocked","kind":"permission","app":"claude-code","effective_app":"claude-code","msg":"Allow?","updated_at":"2026-12-07T18:24:04.587902-03:00","owner":{"pid":24655,"name":"perl"}},{"id":"bg1","state":"working","effective_app":"claude-code","title":"background","updated_at":"2026-12-07T18:24:04.587944-03:00","owner":{"pid":24655,"name":"perl"}}]}

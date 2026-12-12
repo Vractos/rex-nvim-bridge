@@ -1,0 +1,21 @@
+# OS / editor
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+
+# Local working files (private notes live in .scratch/)
+.scratch/
+*.tmp
+*.bak
+*.log
+
+# Generated
+doc/tags
+
+# Test dependencies cloned by scripts/test.sh
+.deps/
+
+# Claude Code per-user settings
+.claude/settings.local.json

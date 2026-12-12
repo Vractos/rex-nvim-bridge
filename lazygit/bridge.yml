@@ -1,0 +1,45 @@
+# lazygit/bridge.yml: Lazygit settings for the Lazygit panel that rex-nvim-bridge
+# opens in Rex.
+#
+# The panel starts Lazygit with
+#   lazygit --use-config-file "<your config.yml>,<plugin dir>/lazygit/bridge.yml"
+# Your config.yml is found the way Lazygit finds it (LG_CONFIG_FILE, CONFIG_DIR,
+# XDG_CONFIG_HOME, ~/.config/lazygit, ~/Library/Application Support/lazygit) and is
+# never changed. This file is applied on top of it, inside the panel only.
+#
+# Lists are not merged: Lazygit replaces a list from an earlier file with the list
+# from a later one. So inside the panel, the customCommands list below replaces your
+# own customCommands; your custom commands do not work in the panel. Lazygit started
+# outside the panel is not affected.
+#
+# Notes (checked against Lazygit 0.54.2, docs/Config.md and
+# docs/Custom_Command_Keybindings.md):
+# * `output: none` discards the command's output; a failing command shows an error.
+# * A global custom key wins over a built-in key in the same (global) context, but a
+#   built-in key of a specific context wins over it. `q` is free in every context
+#   once universal.quit moves to <c-q>; in text fields `q` is typed as text.
+# * The global `q` also runs while a popup is open (a confirmation, a menu, the
+#   startup "Breaking Changes" notes). The panel hides and the popup is still open
+#   when you show it again. A failing `q` (for example "Nothing behind this panel")
+#   shows Lazygit's error popup with Rex's message.
+# * `<disabled>` turns a key off.
+# * `e` (edit a file) keeps your own editor setting; the bridge does not change it.
+
+keybinding:
+  universal:
+    # Ctrl+Q quits Lazygit; the block closes and the panel disappears. Ctrl+C still
+    # quits too (Lazygit's quit-alt1 is unchanged).
+    quit: '<c-q>'
+    # Q would quit as well; off, so only Ctrl+Q/Ctrl+C quit.
+    quitWithoutChangingDirectory: '<disabled>'
+
+customCommands:
+  # q hides the panel and keeps Lazygit running.
+  # -s and -b are both "$REX_BLOCK" (this pane): each is one shell word, and both
+  # together work from anywhere. --timeout 30s matches the server's 30 s action limit
+  # (the CLI default is 10 s). `rex` is on the panel's PATH: Rex adds its own bin dir.
+  - key: 'q'
+    context: 'global'
+    command: 'rex do --timeout 30s -s "$REX_BLOCK" -b "$REX_BLOCK" bridge_panel name=lazygit op=hide'
+    output: none
+    description: 'Hide Lazygit (keeps running)'

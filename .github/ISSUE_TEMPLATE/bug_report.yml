@@ -1,0 +1,121 @@
+name: Bug report
+description: Something does not work as the README or `:help rex-bridge` says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please fill in every field you can.
+        **Redact before you paste:** the outputs and the log contain paths (your home
+        directory, project names), pane ids and possibly code you sent. Replace what you
+        do not want to share, for example `/Users/me/work/acme` with `~/project`.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, and what went wrong?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Neovim in a Rex pane, with Claude Code in another pane of the same tab
+        2. Select two lines with `V`
+        3. Press `<leader>aa`
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: "Include the exact message, if any (for example the `Not sent: …` line)."
+    validations:
+      required: true
+
+  - type: textarea
+    id: status
+    attributes:
+      label: "`:RexBridge status` output"
+      description: Run `:RexBridge status` in the Neovim that shows the problem.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: health
+    attributes:
+      label: "`:checkhealth rex-bridge` output"
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: nvim
+    attributes:
+      label: Neovim version
+      description: First line of `nvim --version`.
+      placeholder: NVIM v0.11.3
+    validations:
+      required: true
+
+  - type: input
+    id: rex
+    attributes:
+      label: Rex version and API revision
+      description: >
+        `rex version`, and the API revision from the `Rex server …, API revision N` line
+        of `:checkhealth rex-bridge`.
+      placeholder: "rex 1.2.3, API revision 31"
+    validations:
+      required: true
+
+  - type: input
+    id: claude
+    attributes:
+      label: Claude Code version
+      description: "`claude --version`. Also say whether Claude Code's vim mode (`editorMode`) is on."
+      placeholder: "2.1.0 (Claude Code), vim mode off"
+    validations:
+      required: false
+
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: macOS 15.5 (Apple silicon)
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: |
+        The lines around the problem from `stdpath("log")/rex-bridge.log` (usually
+        `~/.local/state/nvim/rex-bridge.log`). For panel problems, also
+        `~/.local/state/rex-nvim-bridge/rex.log`. For more detail, set
+        `log_level = "debug"` in `setup()` and reproduce. **Redact paths and code.**
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Your plugin spec / setup() options
+      description: Your lazy.nvim spec or `setup()` call, and anything unusual about your setup.
+      render: lua
+    validations:
+      required: false

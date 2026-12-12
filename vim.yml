@@ -1,0 +1,55 @@
+---
+# selene standard library for the Neovim side (lua/, plugin/, tests/).
+# Neovim runs LuaJIT: Lua 5.1 plus the `jit` and `bit` modules.
+base: lua51
+name: vim
+globals:
+  vim:
+    any: true
+  jit:
+    any: true
+  bit:
+    any: true
+
+  # selene's lua51 std has no methods on the standard file handles, so
+  # `io.stderr:write(...)` is reported as an unknown field. Give them a File type.
+  io.stderr:
+    struct: File
+  io.stdout:
+    struct: File
+
+  # plenary.nvim's busted runner (tests/*_spec.lua)
+  describe:
+    args:
+      - type: string
+      - type: function
+  it:
+    args:
+      - type: string
+      - type: function
+  pending:
+    args:
+      - type: string
+      - required: false
+        type: function
+  before_each:
+    args:
+      - type: function
+  after_each:
+    args:
+      - type: function
+  assert:
+    any: true
+
+structs:
+  File:
+    write:
+      method: true
+      args:
+        - type: "..."
+    flush:
+      method: true
+      args: []
+    close:
+      method: true
+      args: []

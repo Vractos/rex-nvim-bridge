@@ -1,0 +1,14 @@
+# selene configuration: https://kampfkarren.github.io/selene/
+# Run from the repo root: selene lua rex plugin tests
+#
+# vim.yml: Neovim (LuaJIT) and plenary's busted globals. rex.yml: the Rex server API,
+# used by rex/. selene has one config per run, so both apply to every directory.
+std = "vim+rex"
+
+[lints]
+# Neovim APIs take mixed tables by design: lualine components ({ fn, cond = ... }),
+# which-key specs ({ lhs, group = ... }), lazy.nvim specs.
+mixed_table = "allow"
+# `_G` is used on purpose: rawget(_G, "Snacks") for an optional plugin, and the
+# tests swap the `rex` global for a stub.
+global_usage = "allow"
