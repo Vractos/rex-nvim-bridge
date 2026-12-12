@@ -1,30 +1,35 @@
 # rex-nvim-bridge
 
-Send code from Neovim to Claude Code in another [Rex](https://www.superlogical.com/rex)
-pane as a draft, and open Lazygit, a shell drawer and Claude as Rex panels.
+Select lines in Neovim and press `<leader>aa`: a reference such as
+`@src/auth/session.ts#12-18` is pasted into Claude Code's prompt in another
+[Rex](https://www.superlogical.com/rex) pane, as a draft you send yourself. The plugin
+also opens Lazygit, a shell drawer and Claude as Rex panels.
 
 [![CI](https://github.com/Vractos/rex-nvim-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Vractos/rex-nvim-bridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Neovim >= 0.10](https://img.shields.io/badge/Neovim-%3E%3D%200.10-57A143?logo=neovim&logoColor=white)](https://neovim.io)
 
-<!-- HERO: 3D mockup of Neovim + Claude pane + Lazygit panel (docs/assets/hero.png) -->
+<p align="center">
+  <img src="docs/assets/hero.jpg" alt="Claude gets a draft. You press Enter. A Rex window in 3D: lines 12-18 lift out of Neovim, the keys leader a a, and the draft @src/auth/session.ts#12-18 lifted in Claude Code's prompt, with a Lazygit panel floating above" width="100%">
+</p>
 
 ## What it does
 
-- **Send to Claude as a draft.** Select lines and press `<leader>aa`. Claude's prompt
-  gets a reference such as `@src/app.lua#41-45`. Nothing is submitted: you read the
-  draft in Claude and press Enter yourself.
-- **Safe sends.** Before each paste, the plugin checks that Claude is at its prompt and
-  not waiting for your permission. If it is not safe, nothing is typed and the text is
-  held until you retry.
-- **Pick and jump.** An agent picker lists the Claudes in your Rex session.
-  `<leader>aj` jumps to the target Claude, also in a hidden panel or another tab.
-- **Statusline badge.** `claude: api working`, `claude: api needs you`, and so on, for
-  lualine.
-- **Panels.** Lazygit, a shell drawer and a Claude panel as Rex floats, with optional
+- **Send as a draft.** Select lines and press `<leader>aa`, and Claude's prompt gets a
+  reference such as `@src/app.lua#41-45` with no Enter after it, so you read it and
+  submit it yourself.
+- **Checked before it types.** If Claude is not at its prompt or is waiting for your
+  permission, nothing is typed and the text is held for `:RexBridge retry`.
+- **Pick and jump.** `<leader>as` picks which Claude in your Rex session gets your
+  sends, and `<leader>aj` jumps to it, even in a hidden panel or another tab.
+- **Statusline badge.** A lualine component shows the target's state, such as
+  `claude: api working` or `claude: api needs you`.
+- **Rex panels.** Lazygit, a shell drawer and Claude open as Rex floats, with optional
   Cmd keys that work anywhere in Rex.
 
-<!-- MOCKUP: send flow, a visual selection in Neovim and the draft in Claude's prompt (docs/assets/send.png) -->
+<p align="center">
+  <img src="docs/assets/features.jpg" alt="Feature grid. Panels on a key: Lazygit, Claude and a shell drawer as Rex floats, with opt-in Cmd keys. Send as a draft: lines 12-18 become @src/auth/session.ts#12-18 in Claude's prompt. Pick and jump: the Claude agents picker. Built-in health check. Checked before it types: a Not sent message and :RexBridge retry. Claude in your statusline: lualine badge states." width="100%">
+</p>
 
 Short reference: [docs/cheatsheet.md](docs/cheatsheet.md).
 
